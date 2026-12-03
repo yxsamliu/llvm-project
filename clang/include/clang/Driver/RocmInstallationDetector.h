@@ -256,7 +256,7 @@ public:
     return Loc->second;
   }
 
-  void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs,
+  void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs, bool IsHIPInput,
                          llvm::opt::ArgStringList &CC1Args) const;
 
   void detectDeviceLibrary();

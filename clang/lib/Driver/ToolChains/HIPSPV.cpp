@@ -328,7 +328,7 @@ void HIPSPVToolChain::AddIAMCUIncludeArgs(const ArgList &Args,
   ToolChain::AddIAMCUIncludeArgs(Args, CC1Args);
 }
 
-void HIPSPVToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
+void HIPSPVToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs, bool,
                                         ArgStringList &CC1Args) const {
   if (!DriverArgs.hasFlag(options::OPT_offload_inc, options::OPT_no_offload_inc,
                           true))
