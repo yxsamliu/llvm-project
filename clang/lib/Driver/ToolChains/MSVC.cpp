@@ -616,9 +616,8 @@ void MSVCToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
 }
 
 void MSVCToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
-                                      bool IsHIPInput,
                                       ArgStringList &CC1Args) const {
-  RocmInstallation->AddHIPIncludeArgs(DriverArgs, IsHIPInput, CC1Args);
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
 void MSVCToolChain::addSYCLIncludeArgs(const ArgList &DriverArgs,

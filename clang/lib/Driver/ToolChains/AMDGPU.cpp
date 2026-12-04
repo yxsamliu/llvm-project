@@ -529,9 +529,7 @@ void RocmInstallationDetector::print(raw_ostream &OS) const {
 }
 
 void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
-                                                 bool IsHIPInput,
                                                  ArgStringList &CC1Args) const {
-  const size_t HIPIncludeStart = CC1Args.size();
   bool UsesRuntimeWrapper = VersionMajorMinor > llvm::VersionTuple(3, 5) &&
                             !DriverArgs.hasArg(options::OPT_nohipwrapperinc);
   bool HasHipStdPar = DriverArgs.hasArg(options::OPT_hipstdpar);
@@ -629,24 +627,10 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
   if (HasHipStdPar)
     HandleHipStdPar();
 
-  if (!IsHIPInput)
-    return;
-
   SmallString<128> HipCCLPath(getIncludePath());
   llvm::sys::path::append(HipCCLPath, "hipccl");
   auto HipCCLStatus = D.getVFS().status(HipCCLPath);
-  if (!HipCCLStatus || !HipCCLStatus->isDirectory())
-    return;
-
-  // Compare argument spellings here. The frontend VFS determines directory
-  // identity.
-  auto HIPIncludeArgs =
-      ArrayRef<const char *>(CC1Args).drop_front(HIPIncludeStart);
-  auto IsHipCCLInclude = [&](StringRef Option, StringRef Path) {
-    return Option == "-idirafter" && Path == HipCCLPath;
-  };
-  if (llvm::adjacent_find(HIPIncludeArgs, IsHipCCLInclude) ==
-      HIPIncludeArgs.end())
+  if (HipCCLStatus && HipCCLStatus->isDirectory())
     AddSDKInclude(HipCCLPath);
 }
 
@@ -1347,7 +1331,6 @@ void AMDGPUToolChain::AddIAMCUIncludeArgs(const ArgList &Args,
 }
 
 void AMDGPUToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
-                                        bool IsHIPInput,
                                         ArgStringList &CC1Args) const {
   if (getTriple().getEnvironment() == llvm::Triple::LLVM) {
     if (DriverArgs.hasFlag(options::OPT_offload_inc,
@@ -1362,7 +1345,7 @@ void AMDGPUToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
     return;
   }
 
-  RocmInstallation->AddHIPIncludeArgs(DriverArgs, IsHIPInput, CC1Args);
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
 VersionTuple AMDGPUToolChain::computeMSVCVersion(const Driver *D,

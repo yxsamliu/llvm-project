@@ -451,9 +451,9 @@ void FreeBSD::AddCudaIncludeArgs(const ArgList &DriverArgs,
   CudaInstallation->AddCudaIncludeArgs(DriverArgs, CC1Args);
 }
 
-void FreeBSD::AddHIPIncludeArgs(const ArgList &DriverArgs, bool IsHIPInput,
+void FreeBSD::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                 ArgStringList &CC1Args) const {
-  RocmInstallation->AddHIPIncludeArgs(DriverArgs, IsHIPInput, CC1Args);
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
 Tool *FreeBSD::buildAssembler() const {

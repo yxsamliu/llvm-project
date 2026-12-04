@@ -137,7 +137,7 @@ public:
   void AddIAMCUIncludeArgs(const llvm::opt::ArgList &DriverArgs,
                            llvm::opt::ArgStringList &CC1Args) const override;
 
-  void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs, bool IsHIPInput,
+  void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs,
                          llvm::opt::ArgStringList &CC1Args) const override;
 
   VersionTuple

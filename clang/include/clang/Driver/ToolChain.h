@@ -851,9 +851,7 @@ public:
                                   llvm::opt::ArgStringList &CC1Args) const;
 
   /// Add arguments to use system-specific HIP includes.
-  /// IsHIPInput refers to the frontend input language.
   virtual void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs,
-                                 bool IsHIPInput,
                                  llvm::opt::ArgStringList &CC1Args) const;
 
   /// Add arguments to use system-specific SYCL includes.

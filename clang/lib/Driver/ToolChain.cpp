@@ -1960,7 +1960,7 @@ ToolChain::getSupportedSanitizers(BoundArch BA,
 void ToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {}
 
-void ToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs, bool,
+void ToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                   ArgStringList &CC1Args) const {}
 
 void ToolChain::addSYCLIncludeArgs(const ArgList &DriverArgs,

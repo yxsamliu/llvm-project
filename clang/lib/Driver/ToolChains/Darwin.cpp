@@ -1136,9 +1136,9 @@ void AppleMachO::AddCudaIncludeArgs(const ArgList &DriverArgs,
   CudaInstallation->AddCudaIncludeArgs(DriverArgs, CC1Args);
 }
 
-void AppleMachO::AddHIPIncludeArgs(const ArgList &DriverArgs, bool IsHIPInput,
+void AppleMachO::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {
-  RocmInstallation->AddHIPIncludeArgs(DriverArgs, IsHIPInput, CC1Args);
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
 void AppleMachO::addSYCLIncludeArgs(const ArgList &DriverArgs,

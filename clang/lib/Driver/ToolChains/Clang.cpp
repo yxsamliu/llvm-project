@@ -972,8 +972,7 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
     if (JA.isOffloading(Action::OFK_Cuda))
       getToolChain().AddCudaIncludeArgs(Args, CmdArgs);
     if (JA.isOffloading(Action::OFK_HIP))
-      getToolChain().AddHIPIncludeArgs(Args, types::isHIP(Inputs[0].getType()),
-                                       CmdArgs);
+      getToolChain().AddHIPIncludeArgs(Args, CmdArgs);
     if (JA.isOffloading(Action::OFK_SYCL))
       getToolChain().addSYCLIncludeArgs(Args, CmdArgs);
 

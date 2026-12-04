@@ -657,9 +657,8 @@ void toolchains::MinGW::AddCudaIncludeArgs(const ArgList &DriverArgs,
 }
 
 void toolchains::MinGW::AddHIPIncludeArgs(const ArgList &DriverArgs,
-                                          bool IsHIPInput,
                                           ArgStringList &CC1Args) const {
-  RocmInstallation->AddHIPIncludeArgs(DriverArgs, IsHIPInput, CC1Args);
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
 void toolchains::MinGW::printVerboseInfo(raw_ostream &OS) const {
