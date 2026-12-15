@@ -33229,8 +33229,8 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
 }
 
 bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
-                                           bool MaxVFOnly,
-                                           bool StandaloneSeeds) {
+                                           bool MaxVFOnly, bool StandaloneSeeds,
+                                           unsigned *SharedRejectedTreesSize) {
   if (VL.size() < 2)
     return false;
 
@@ -33307,7 +33307,10 @@ bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
   const unsigned RejectedTreesBudget =
       isa<PHINode>(I0) ? Opts->slp_phi_list_budget
                        : std::numeric_limits<unsigned>::max();
-  unsigned RejectedTreesSize = 0;
+  unsigned LocalRejectedTreesSize = 0;
+  unsigned &RejectedTreesSize = SharedRejectedTreesSize
+                                    ? *SharedRejectedTreesSize
+                                    : LocalRejectedTreesSize;
 
   unsigned NextInst = 0, MaxInst = VL.size();
   for (unsigned VF = MaxVF; NextInst + 1 < MaxInst && VF >= MinVF;
@@ -38833,6 +38836,57 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
     return true;
   };
 
+  // Preserve memory order when packing subword PHIs from contiguous loads.
+  // Otherwise, the packed PHIs can straddle register boundaries after the
+  // loads are combined, requiring a shuffle on both sides of the PHIs.
+  auto SortPHIsByLoadAddress = [&](ArrayRef<Value *> Candidates,
+                                   SmallVectorImpl<Value *> &Sorted) {
+    if (Candidates.size() < 4)
+      return false;
+    Type *Ty = Candidates.front()->getType();
+    if (!Ty->isIntegerTy(8) && !Ty->isIntegerTy(16))
+      return false;
+
+    SmallVector<Value *> Pointers;
+    BasicBlock *LoadBlock = nullptr;
+    for (Value *V : Candidates) {
+      auto *Phi = cast<PHINode>(V);
+      if (Phi->getType() != Ty || Phi->getNumIncomingValues() != 2)
+        return false;
+      unsigned LoadIndex = isa<Constant>(Phi->getIncomingValue(0)) ? 1 : 0;
+      auto *Load = dyn_cast<LoadInst>(Phi->getIncomingValue(LoadIndex));
+      if (!Load || !Load->isSimple() ||
+          !isa<Constant>(Phi->getIncomingValue(1 - LoadIndex)) ||
+          Load->getParent() != Phi->getIncomingBlock(LoadIndex))
+        return false;
+      if (LoadBlock && LoadBlock != Load->getParent())
+        return false;
+      LoadBlock = Load->getParent();
+      Pointers.push_back(Load->getPointerOperand());
+    }
+
+    SmallVector<unsigned> Order;
+    if (!R.getAnalysisCache().sortPtrAccesses(Pointers, Ty, *DL, *SE, Order) ||
+        Order.empty())
+      return false;
+
+    // The sorter proves distinct offsets from Pointers.front(). Their span
+    // matches the list length minus one only when there are no gaps.
+    int64_t FirstOffset = *R.getPointersDiff(Ty, Pointers.front(), Ty,
+                                             Pointers[Order.front()], *DL, *SE,
+                                             /*StrictCheck=*/true);
+    int64_t LastOffset = *R.getPointersDiff(Ty, Pointers.front(), Ty,
+                                            Pointers[Order.back()], *DL, *SE,
+                                            /*StrictCheck=*/true);
+    if (static_cast<uint64_t>(LastOffset) -
+            static_cast<uint64_t>(FirstOffset) !=
+        Order.size() - 1)
+      return false;
+    for (unsigned I : Order)
+      Sorted.push_back(Candidates[I]);
+    return true;
+  };
+
   bool HaveVectorizedPhiNodes = false;
   do {
     // Collect the incoming values from the PHIs.
@@ -38877,9 +38931,20 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
 
     HaveVectorizedPhiNodes = tryToVectorizeSequence<Value>(
         *Opts, Incoming, PHICompare, AreCompatiblePHIs,
-        [this, &R, &PHICompare,
-         &AreCompatiblePHIs](ArrayRef<Value *> Candidates, bool MaxVFOnly) {
+        [this, &R, &PHICompare, &AreCompatiblePHIs,
+         &SortPHIsByLoadAddress](ArrayRef<Value *> Candidates, bool MaxVFOnly) {
           if (vectorizeSeedReductions(Candidates, R))
+            return true;
+          SmallVector<Value *> LoadOrder;
+          unsigned RejectedTreesSize = 0;
+          unsigned *SharedRejectedTreesSize =
+              SortPHIsByLoadAddress(Candidates, LoadOrder) ? &RejectedTreesSize
+                                                           : nullptr;
+          auto TryList = [&](ArrayRef<Value *> List, bool MaxVF) {
+            return tryToVectorizeList(List, R, MaxVF, /*StandaloneSeeds=*/false,
+                                      SharedRejectedTreesSize);
+          };
+          if (SharedRejectedTreesSize && TryList(LoadOrder, MaxVFOnly))
             return true;
           // If the whole register vectors are not built in the original order,
           // the phis from the different groups, matching in the leading values,
@@ -38896,10 +38961,10 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
               Candidates.size() / NumRegElts == 1 &&
               adjacent_find(Candidates, AreCompatiblePHIs) !=
                   Candidates.end() &&
-              (tryToVectorizeList(Candidates, R, /*MaxVFOnly=*/true) ||
-               tryToVectorizeList(Sorted, R, /*MaxVFOnly=*/true)))
+              (TryList(Candidates, /*MaxVFOnly=*/true) ||
+               TryList(Sorted, /*MaxVFOnly=*/true)))
             return true;
-          return tryToVectorizeList(Candidates, R, MaxVFOnly);
+          return TryList(Candidates, MaxVFOnly);
         },
         /*MaxVFOnly=*/true, R);
     Changed |= HaveVectorizedPhiNodes;
