@@ -14,7 +14,7 @@ define i32 @two_geps(i64 %i, i64 %j) {
 ; LIMIT3-NEXT:    [[V1:%.*]] = load i32, ptr [[G1]], align 4
 ; LIMIT3-NEXT:    [[G2:%.*]] = getelementptr inbounds [4 x i8], ptr @G, i64 [[J]]
 ; LIMIT3-NEXT:    [[V2:%.*]] = load i32, ptr [[G2]], align 4
-; LIMIT3-NEXT:    [[R:%.*]] = add i32 [[V1]], [[V2]]
+; LIMIT3-NEXT:    [[R:%.*]] = add nuw nsw i32 [[V1]], [[V2]]
 ; LIMIT3-NEXT:    ret i32 [[R]]
 ;
 ; LIMIT2-LABEL: define i32 @two_geps(

@@ -230,3 +230,123 @@ define i1 @srem_negC_fail1(i8 %x) {
   %r = icmp sge i8 %val, -33
   ret i1 %r
 }
+
+@table = private constant [4 x i32] [i32 2, i32 1, i32 0, i32 2]
+@signed_table = private constant [4 x i8] [i8 -2, i8 1, i8 0, i8 -1]
+@mutable_table = internal global [4 x i32] [i32 2, i32 1, i32 0, i32 2]
+@weak_table = weak constant [4 x i32] [i32 2, i32 1, i32 0, i32 2]
+
+define i1 @table_load(i64 %i) {
+; CHECK-LABEL: @table_load(
+; CHECK-NEXT:    ret i1 true
+;
+  %p = getelementptr inbounds [4 x i32], ptr @table, i64 0, i64 %i
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp ult i32 %v, 3
+  ret i1 %cmp
+}
+
+define i1 @table_load_signed(i64 %i) {
+; CHECK-LABEL: @table_load_signed(
+; CHECK-NEXT:    ret i1 true
+;
+  %p = getelementptr inbounds i8, ptr @signed_table, i64 %i
+  %v = load i8, ptr %p
+  %cmp = icmp sge i8 %v, -2
+  ret i1 %cmp
+}
+
+define i1 @table_load_gep_chain(i64 %i, i64 %j) {
+; CHECK-LABEL: @table_load_gep_chain(
+; CHECK-NEXT:    ret i1 true
+;
+  %base = getelementptr inbounds [4 x i8], ptr @table, i64 %i
+  %p = getelementptr inbounds [4 x i8], ptr %base, i64 %j
+  %v = load i32, ptr %p, align 4
+  %ext = sext i32 %v to i64
+  %cmp = icmp slt i64 %ext, 3
+  ret i1 %cmp
+}
+
+define i1 @table_load_mutable(i64 %i) {
+; CHECK-LABEL: @table_load_mutable(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @mutable_table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[V]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %p = getelementptr inbounds i32, ptr @mutable_table, i64 %i
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp ult i32 %v, 3
+  ret i1 %cmp
+}
+
+define i1 @table_load_interposable(i64 %i) {
+; CHECK-LABEL: @table_load_interposable(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @weak_table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[V]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %p = getelementptr inbounds i32, ptr @weak_table, i64 %i
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp ult i32 %v, 3
+  ret i1 %cmp
+}
+
+; The first GEP can move the load across two adjacent elements.
+define i1 @table_load_straddling(i64 %i, i64 %j) {
+; CHECK-LABEL: @table_load_straddling(
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds i8, ptr @table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[J:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[V]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %base = getelementptr inbounds i8, ptr @table, i64 %i
+  %p = getelementptr inbounds i32, ptr %base, i64 %j
+  %v = load i32, ptr %p, align 1
+  %cmp = icmp ult i32 %v, 3
+  ret i1 %cmp
+}
+
+define i1 @table_load_volatile(i64 %i) {
+; CHECK-LABEL: @table_load_volatile(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load volatile i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[V]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %p = getelementptr inbounds i32, ptr @table, i64 %i
+  %v = load volatile i32, ptr %p, align 4
+  %cmp = icmp ult i32 %v, 3
+  ret i1 %cmp
+}
+
+define i1 @table_load_different_width(i64 %i) {
+; CHECK-LABEL: @table_load_different_width(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i64, ptr @table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[V]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %p = getelementptr inbounds i64, ptr @table, i64 %i
+  %v = load i64, ptr %p, align 4
+  %cmp = icmp ult i64 %v, 3
+  ret i1 %cmp
+}
+
+@large_table = private constant [33 x i8] c"012345678901234567890123456789012"
+
+define i1 @table_load_over_limit(i64 %i) {
+; CHECK-LABEL: @table_load_over_limit(
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @large_table, i64 [[I:%.*]]
+; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[V]], 58
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %p = getelementptr inbounds i8, ptr @large_table, i64 %i
+  %v = load i8, ptr %p
+  %cmp = icmp ult i8 %v, 58
+  ret i1 %cmp
+}

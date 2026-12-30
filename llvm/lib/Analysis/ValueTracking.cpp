@@ -9302,6 +9302,43 @@ static void setLimitForFPToI(const Instruction *I, APInt &Lower, APInt &Upper) {
   }
 }
 
+/// Infer a range for a load of a whole element from a small constant table.
+static ConstantRange getRangeForLoad(const LoadInst &LI, bool ForSigned,
+                                     const SimplifyQuery &SQ) {
+  Type *Ty = LI.getType();
+  ConstantRange Full = ConstantRange::getFull(Ty->getScalarSizeInBits());
+  if (!LI.isSimple() || !Ty->isIntegerTy() || !SQ.IIQ.UseInstrInfo)
+    return Full;
+
+  const Value *Ptr = LI.getPointerOperand();
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
+  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
+    return Full;
+
+  // Only scan small tables of concrete integers to bound the cost per query.
+  auto *Table = dyn_cast<ConstantDataArray>(GV->getInitializer());
+  if (!Table || Table->getElementType() != Ty || Table->getNumElements() > 32)
+    return Full;
+
+  // Integer elements of ConstantDataArray have power-of-two strides. Require
+  // each GEP to preserve that stride so the load cannot straddle two elements.
+  uint64_t Stride = SQ.DL.getTypeAllocSize(Ty).getFixedValue();
+  while (Ptr != GV) {
+    auto *GEP = dyn_cast<GEPOperator>(Ptr);
+    if (!GEP || !GEP->isInBounds() ||
+        GEP->getMaxPreservedAlignment(SQ.DL) < Stride)
+      return Full;
+    Ptr = GEP->getPointerOperand();
+  }
+
+  ConstantRange CR = ConstantRange::getEmpty(Ty->getIntegerBitWidth());
+  for (unsigned I = 0, E = Table->getNumElements(); I != E; ++I)
+    CR = CR.unionWith(Table->getElementAsAPInt(I),
+                      ForSigned ? ConstantRange::Signed
+                                : ConstantRange::Unsigned);
+  return CR;
+}
+
 ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
                                          const SimplifyQuery &SQ,
                                          unsigned Depth) {
@@ -9324,6 +9361,8 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     CR = ConstantRange::getNonEmpty(Lower, Upper);
   } else if (auto *II = dyn_cast<IntrinsicInst>(V))
     CR = getRangeForIntrinsic(*II, SQ.IIQ.UseInstrInfo);
+  else if (auto *LI = dyn_cast<LoadInst>(V))
+    CR = getRangeForLoad(*LI, ForSigned, SQ);
   else if (auto *SI = dyn_cast<SelectInst>(V)) {
     ConstantRange CRTrue =
         computeConstantRange(SI->getTrueValue(), ForSigned, SQ, Depth + 1);
